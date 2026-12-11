@@ -1,0 +1,14 @@
+{
+  "id": "upstox_india",
+  "version": 1,
+  "effective_from": "2026-04-01",
+  "name": "Upstox (NSE intraday, flat per order)",
+  "currency": "INR",
+  "brokerage_type": "FLAT",
+  "flat_fee": "20",
+  "stt_sell_pct": "0.00025",
+  "stamp_duty_buy_pct": "0.00003",
+  "exchange_txn_pct": "0.0000297",
+  "sebi_pct": "0.000001",
+  "gst_pct": "0.18"
+}

@@ -7,6 +7,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 ExitReason = Literal["SL", "TP", "EOD"]
+SettlementMode = Literal["T0_INTRADAY", "T1_LOCK"]
+BrokerageType = Literal["MIN_FLAT_OR_PCT", "PER_SHARE", "FLAT"]
+
+DEFAULT_EFFECTIVE_FROM = date(2020, 1, 1)
 
 
 class StrictModel(BaseModel):
@@ -14,8 +18,15 @@ class StrictModel(BaseModel):
 
 
 class MarketProfile(StrictModel):
+    id: str = "default"
+    version: int = 1
+    effective_from: date = DEFAULT_EFFECTIVE_FROM
     name: str = "NSE"
     timezone: str = "Asia/Kolkata"
+    currency: str = "INR"
+    leverage: Decimal = Decimal("5.0")
+    lot_size: int = 1
+    settlement: SettlementMode = "T0_INTRADAY"
     entry_after: time = time(9, 15)
     no_new_entry_after: time = time(15, 15)
     square_off: time = time(15, 20)
@@ -23,25 +34,39 @@ class MarketProfile(StrictModel):
 
 
 class BrokerProfile(StrictModel):
+    id: str = "default"
+    version: int = 1
+    effective_from: date = DEFAULT_EFFECTIVE_FROM
     name: str = "default"
+    currency: str = "INR"
+    brokerage_type: BrokerageType = "MIN_FLAT_OR_PCT"
     brokerage_flat: Decimal = Decimal("20")
     brokerage_pct: Decimal = Decimal("0.0003")
+    per_share_rate: Decimal = Decimal("0")
+    per_order_min: Decimal = Decimal("0")
+    flat_fee: Decimal = Decimal("0")
     stt_sell_pct: Decimal = Decimal("0.00025")
     stamp_duty_buy_pct: Decimal = Decimal("0.00003")
     exchange_txn_pct: Decimal = Decimal("0.0000297")
     sebi_pct: Decimal = Decimal("0.000001")
     gst_pct: Decimal = Decimal("0.18")
+    sec_fee_pct: Decimal = Decimal("0")
+    finra_taf_per_share: Decimal = Decimal("0")
+    finra_taf_cap: Decimal = Decimal("8.30")
 
 
 class TaxProfile(StrictModel):
+    id: str = "india-speculative"
+    version: int = 1
+    effective_from: date = DEFAULT_EFFECTIVE_FROM
     name: str = "india-speculative"
-    speculative_rate: Decimal = Decimal("0.312")
+    rate: Decimal = Decimal("0.312")
 
 
 class StrategySpec(StrictModel):
     total_capital: Decimal
     active_capital_pct: Decimal = Decimal("0.5")
-    leverage: Decimal = Decimal("5.0")
+    leverage: Decimal | None = None
     daily_max_loss_pct: Decimal = Decimal("0.02")
     sl_points: Decimal = Decimal("10")
     tp_points: Decimal = Decimal("30")
@@ -50,12 +75,30 @@ class StrategySpec(StrictModel):
 
 class BacktestRequest(StrictModel):
     dataset: str = "hdfcbank_nov2026_daily.csv"
+    yfinance_symbol: str | None = None
+    yfinance_interval: str = "1d"
     start_date: date | None = None
     end_date: date | None = None
+    market_id: str | None = None
+    broker_id: str | None = None
+    tax_id: str | None = None
     strategy: StrategySpec
     market: MarketProfile = MarketProfile()
     broker: BrokerProfile = BrokerProfile()
     tax: TaxProfile = TaxProfile()
+
+
+class ProfileSummary(StrictModel):
+    id: str
+    name: str
+    effective_from: date
+
+
+class ProfilesResponse(StrictModel):
+    markets: list[ProfileSummary]
+    brokers: list[ProfileSummary]
+    taxes: list[ProfileSummary]
+    datasets: list[str]
 
 
 class TradeRecord(StrictModel):

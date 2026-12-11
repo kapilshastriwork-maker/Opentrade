@@ -1,0 +1,15 @@
+{
+  "id": "us_equity",
+  "version": 1,
+  "effective_from": "2020-01-01",
+  "name": "US Equity (Reg-T intraday)",
+  "timezone": "America/New_York",
+  "currency": "USD",
+  "leverage": "4.0",
+  "lot_size": 1,
+  "settlement": "T0_INTRADAY",
+  "entry_after": "09:30:00",
+  "no_new_entry_after": "15:45:00",
+  "square_off": "15:50:00",
+  "stop_monitoring": "16:00:00"
+}

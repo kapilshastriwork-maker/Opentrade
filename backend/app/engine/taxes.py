@@ -24,9 +24,7 @@ def apply_period_tax(
     backup_vault_untouched: bool,
 ) -> ProfitWaterfall:
     pre_tax_net = _money(gross_pnl - brokerage - statutory_charges - slippage_cost)
-    estimated_tax = (
-        _money(pre_tax_net * tax.speculative_rate) if pre_tax_net > 0 else Decimal("0.00")
-    )
+    estimated_tax = _money(pre_tax_net * tax.rate) if pre_tax_net > 0 else Decimal("0.00")
     profit_in_bank = _money(pre_tax_net - estimated_tax)
     roi_on_total_pct = (
         _money(profit_in_bank / total_capital * HUNDRED) if total_capital > 0 else Decimal("0.00")

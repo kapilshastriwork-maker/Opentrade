@@ -1,0 +1,15 @@
+{
+  "id": "nse_fo",
+  "version": 1,
+  "effective_from": "2020-01-01",
+  "name": "NSE F&O (Nifty 50 options buy)",
+  "timezone": "Asia/Kolkata",
+  "currency": "INR",
+  "leverage": "1.0",
+  "lot_size": 65,
+  "settlement": "T0_INTRADAY",
+  "entry_after": "09:15:00",
+  "no_new_entry_after": "15:15:00",
+  "square_off": "15:20:00",
+  "stop_monitoring": "15:30:00"
+}

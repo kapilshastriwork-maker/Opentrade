@@ -32,3 +32,4 @@ Thumbs.db
 # Local data artifacts
 .ipynb_checkpoints/
 data/**/*.log
+data/cache/

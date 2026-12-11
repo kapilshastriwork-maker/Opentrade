@@ -1,0 +1,18 @@
+{
+  "id": "ibkr_us",
+  "version": 1,
+  "effective_from": "2026-01-01",
+  "name": "Interactive Brokers (US, per share)",
+  "currency": "USD",
+  "brokerage_type": "PER_SHARE",
+  "per_share_rate": "0.005",
+  "per_order_min": "1.00",
+  "stt_sell_pct": "0",
+  "stamp_duty_buy_pct": "0",
+  "exchange_txn_pct": "0",
+  "sebi_pct": "0",
+  "gst_pct": "0",
+  "sec_fee_pct": "0.0000278",
+  "finra_taf_per_share": "0.000166",
+  "finra_taf_cap": "8.30"
+}

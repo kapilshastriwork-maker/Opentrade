@@ -1,0 +1,15 @@
+{
+  "id": "china_sse",
+  "version": 1,
+  "effective_from": "2020-01-01",
+  "name": "Shanghai Stock Exchange (T+1)",
+  "timezone": "Asia/Shanghai",
+  "currency": "CNY",
+  "leverage": "1.0",
+  "lot_size": 100,
+  "settlement": "T1_LOCK",
+  "entry_after": "09:30:00",
+  "no_new_entry_after": "14:50:00",
+  "square_off": "14:57:00",
+  "stop_monitoring": "15:00:00"
+}

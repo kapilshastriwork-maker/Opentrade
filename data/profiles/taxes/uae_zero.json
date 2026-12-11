@@ -1,0 +1,7 @@
+{
+  "id": "uae_zero",
+  "version": 1,
+  "effective_from": "2020-01-01",
+  "name": "UAE (no personal income tax)",
+  "rate": "0"
+}

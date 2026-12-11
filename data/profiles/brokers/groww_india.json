@@ -1,0 +1,15 @@
+{
+  "id": "groww_india",
+  "version": 1,
+  "effective_from": "2026-04-01",
+  "name": "Groww (NSE intraday)",
+  "currency": "INR",
+  "brokerage_type": "MIN_FLAT_OR_PCT",
+  "brokerage_flat": "20",
+  "brokerage_pct": "0.0005",
+  "stt_sell_pct": "0.00025",
+  "stamp_duty_buy_pct": "0.00003",
+  "exchange_txn_pct": "0.0000297",
+  "sebi_pct": "0.000001",
+  "gst_pct": "0.18"
+}

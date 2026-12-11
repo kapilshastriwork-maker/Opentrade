@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.data.loader import Bar, load_bars
+from app.data.loader import Bar, load_bars, load_yfinance_ohlcv
+from app.data.profiles import resolve_profiles
 from app.engine.fees import compute_charges
 from app.engine.portfolio import Portfolio
 from app.engine.taxes import apply_period_tax
@@ -26,6 +27,17 @@ class ExitDecision:
     is_ambiguous: bool
     worst_price: Decimal
     best_price: Decimal
+
+
+def load_request_bars(request: BacktestRequest) -> list[Bar]:
+    if request.yfinance_symbol is not None:
+        return load_yfinance_ohlcv(
+            request.yfinance_symbol,
+            request.start_date,
+            request.end_date,
+            request.yfinance_interval,
+        )
+    return load_bars(request.dataset, request.start_date, request.end_date)
 
 
 def _resolve_exit(bar: Bar, sl_points: Decimal, tp_points: Decimal) -> ExitDecision:
@@ -67,11 +79,13 @@ def _resolve_exit(bar: Bar, sl_points: Decimal, tp_points: Decimal) -> ExitDecis
 
 
 def run_backtest(request: BacktestRequest) -> BacktestResult:
-    bars = load_bars(request.dataset, request.start_date, request.end_date)
+    bars = load_request_bars(request)
     if not bars:
         raise ValueError(f"dataset {request.dataset!r} has no bars in the requested date range")
+    as_of = request.start_date if request.start_date is not None else bars[0].date
+    market, broker, tax = resolve_profiles(request, as_of)
     strategy = request.strategy
-    portfolio = Portfolio(strategy)
+    portfolio = Portfolio(strategy, market)
     trades: list[TradeRecord] = []
     rejections: list[RejectionRecord] = []
     total_gross = Decimal("0")
@@ -83,7 +97,7 @@ def run_backtest(request: BacktestRequest) -> BacktestResult:
     max_drawdown_pct = Decimal("0")
     for bar in bars:
         portfolio.start_session(bar.date)
-        timestamp = datetime.combine(bar.date, request.market.entry_after)
+        timestamp = datetime.combine(bar.date, market.entry_after)
         rejection = portfolio.check_entry(
             day=bar.date,
             timestamp=timestamp,
@@ -97,7 +111,7 @@ def run_backtest(request: BacktestRequest) -> BacktestResult:
         entry_fill = bar.open * (ONE + strategy.slippage_pct)
         exit_fill = decision.exit_price * (ONE - strategy.slippage_pct)
         gross_pnl = _money((decision.exit_price - bar.open) * Decimal(qty))
-        charges = compute_charges(entry_fill * qty, exit_fill * qty, request.broker)
+        charges = compute_charges(entry_fill * qty, exit_fill * qty, broker, qty)
         slippage_cost = _money(
             (entry_fill - bar.open + decision.exit_price - exit_fill) * Decimal(qty)
         )
@@ -141,11 +155,16 @@ def run_backtest(request: BacktestRequest) -> BacktestResult:
         slippage_cost=total_slippage,
         total_capital=strategy.total_capital,
         max_drawdown_pct=max_drawdown_pct,
-        tax=request.tax,
+        tax=tax,
         backup_vault_untouched=portfolio.backup_vault_untouched,
     )
+    dataset_name = (
+        request.dataset
+        if request.yfinance_symbol is None
+        else f"yfinance:{request.yfinance_symbol}"
+    )
     return BacktestResult(
-        dataset=request.dataset,
+        dataset=dataset_name,
         trades=trades,
         rejections=rejections,
         ambiguous_bars=ambiguous_bars,
