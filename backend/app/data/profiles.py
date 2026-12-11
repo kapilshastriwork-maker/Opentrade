@@ -19,6 +19,7 @@ MARKETS_DIR = DATA_DIR / "profiles" / "markets"
 BROKERS_DIR = DATA_DIR / "profiles" / "brokers"
 TAXES_DIR = DATA_DIR / "profiles" / "taxes"
 DATASETS_DIR = DATA_DIR / "datasets"
+PDFS_DIR = DATA_DIR / "pdfs"
 
 
 class ProfileError(ValueError):
@@ -128,10 +129,17 @@ def list_bundled_datasets() -> list[str]:
     return sorted(path.name for path in DATASETS_DIR.glob("*.csv"))
 
 
+def list_bundled_pdfs() -> list[str]:
+    if not PDFS_DIR.is_dir():
+        return []
+    return sorted(path.name for path in PDFS_DIR.glob("*.pdf"))
+
+
 def profiles_overview() -> ProfilesResponse:
     return ProfilesResponse(
         markets=_summaries(load_markets()),
         brokers=_summaries(load_brokers()),
         taxes=_summaries(load_taxes()),
         datasets=list_bundled_datasets(),
+        pdfs=list_bundled_pdfs(),
     )

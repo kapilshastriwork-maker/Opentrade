@@ -120,6 +120,7 @@ class ProfilesResponse(StrictModel):
     brokers: list[ProfileSummary]
     taxes: list[ProfileSummary]
     datasets: list[str]
+    pdfs: list[str]
 
 
 class TradeRecord(StrictModel):

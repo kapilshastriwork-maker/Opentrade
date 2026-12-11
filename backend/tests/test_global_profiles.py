@@ -131,3 +131,4 @@ def test_profiles_endpoint_lists_profiles() -> None:
     }
     assert {"india_fy26", "usa_irs", "uae_zero"} <= {tax["id"] for tax in body["taxes"]}
     assert DATASET in body["datasets"]
+    assert "sample_broker_circular.pdf" in body["pdfs"]
