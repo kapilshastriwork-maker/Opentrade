@@ -11,10 +11,31 @@ SettlementMode = Literal["T0_INTRADAY", "T1_LOCK"]
 BrokerageType = Literal["MIN_FLAT_OR_PCT", "PER_SHARE", "FLAT"]
 
 DEFAULT_EFFECTIVE_FROM = date(2020, 1, 1)
+CONTEXT_LIMIT = 4_194_304
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class TokenBreakdown(StrictModel):
+    prompt_tokens: int
+    ohlcv_tokens: int
+    broker_pdf_tokens: int
+    tax_pdf_tokens: int
+    catalyst_pdf_tokens: int
+    audit_log_tokens: int
+    total_tokens: int
+    context_limit: int = CONTEXT_LIMIT
+    compacted: bool = False
+
+    @property
+    def pdf_tokens(self) -> int:
+        return self.broker_pdf_tokens + self.tax_pdf_tokens + self.catalyst_pdf_tokens
+
+    @property
+    def audit_tokens(self) -> int:
+        return self.audit_log_tokens
 
 
 class MarketProfile(StrictModel):
@@ -151,3 +172,36 @@ class BacktestResult(StrictModel):
     waterfall: ProfitWaterfall
     final_active_balance: Decimal
     backup_balance: Decimal
+
+
+class CausalFinding(StrictModel):
+    trade_date: date
+    outcome: str
+    linked_document: str
+    evidence_quote: str
+    explanation: str
+
+
+class ABComparison(StrictModel):
+    original_result: BacktestResult
+    proposed_result: BacktestResult
+    profit_in_bank_delta: Decimal
+    rejection_count_delta: int
+    max_drawdown_delta: Decimal
+
+
+class ForensicsRequest(StrictModel):
+    backtest_request: BacktestRequest
+    pdf_paths: list[str]
+    extra_ohlcv_datasets: list[str] = []
+    max_input_tokens: int = 3_800_000
+    reasoning_effort: Literal["low", "high", "max"] = "high"
+
+
+class ForensicsResponse(StrictModel):
+    token_breakdown: TokenBreakdown
+    summary: str
+    findings: list[CausalFinding]
+    proposed_request: BacktestRequest
+    repair_notes: list[str]
+    ab_comparison: ABComparison

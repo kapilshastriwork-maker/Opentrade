@@ -5,6 +5,7 @@ from app.data.loader import DatasetError
 from app.data.profiles import ProfileError, profiles_overview
 from app.engine.simulator import run_backtest
 from app.savant.client import SavantAPIError, SavantConfigError, SavantResponseError
+from app.savant.packer import ContextBudgetError
 from app.savant.workflows import (
     CompileRequest,
     CompileResponse,
@@ -12,14 +13,19 @@ from app.savant.workflows import (
     PdfPathError,
     compile_strategy_from_prompt,
     extract_profile_from_pdf,
+    preview_forensics_tokens,
+    run_full_context_forensics,
 )
 from app.schemas import (
     BacktestRequest,
     BacktestResult,
     BrokerProfile,
+    ForensicsRequest,
+    ForensicsResponse,
     PreflightResult,
     ProfilesResponse,
     TaxProfile,
+    TokenBreakdown,
 )
 from app.validator import validate_request
 
@@ -85,3 +91,27 @@ def savant_extract_profile(request: ExtractProfileRequest) -> BrokerProfile | Ta
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (SavantAPIError, SavantResponseError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/savant/forensics/preview-tokens")
+def savant_forensics_preview(request: ForensicsRequest) -> TokenBreakdown:
+    try:
+        return preview_forensics_tokens(request)
+    except PdfPathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (DatasetError, ProfileError, ContextBudgetError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/savant/forensics")
+def savant_forensics(request: ForensicsRequest) -> ForensicsResponse:
+    try:
+        return run_full_context_forensics(request)
+    except PdfPathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SavantConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (SavantAPIError, SavantResponseError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except (DatasetError, ProfileError, ContextBudgetError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

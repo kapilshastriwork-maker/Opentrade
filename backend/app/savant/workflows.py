@@ -8,18 +8,28 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
+from app.engine.simulator import run_backtest
 from app.savant.client import SavantResponseError, SubQSavantClient, build_user_content
-from app.savant.packer import TokenBreakdown, build_token_breakdown
+from app.savant.packer import PDFS_DIR as PDFS_DIR
+from app.savant.packer import PdfPathError as PdfPathError
+from app.savant.packer import (
+    build_token_breakdown,
+    pack_full_context,
+    resolve_pdf_path,
+)
 from app.schemas import (
+    ABComparison,
     BacktestRequest,
     BrokerProfile,
+    CausalFinding,
+    ForensicsRequest,
+    ForensicsResponse,
     PreflightResult,
     StrictModel,
     TaxProfile,
+    TokenBreakdown,
 )
 from app.validator import validate_request
-
-PDFS_DIR = Path(__file__).resolve().parents[3] / "data" / "pdfs"
 
 ProfileKind = Literal["broker", "tax"]
 
@@ -34,9 +44,10 @@ EXTRACT_SYSTEM_PROMPT = (
     "Reply with a single JSON object and no prose."
 )
 
-
-class PdfPathError(ValueError):
-    """Raised when a PDF path is invalid or escapes data/pdfs/."""
+FORENSICS_SYSTEM_PROMPT = (
+    "You are Opentrade's forensic analyst. Use the supplied candles, documents and audit "
+    "log. Never invent P&L: the server recomputes every number deterministically."
+)
 
 
 class CompileRequest(StrictModel):
@@ -56,17 +67,10 @@ class CompileResponse(StrictModel):
     token_breakdown: TokenBreakdown
 
 
-def resolve_pdf_path(raw_path: str | Path) -> Path:
-    candidate = Path(raw_path)
-    base = PDFS_DIR.resolve()
-    resolved = (candidate if candidate.is_absolute() else PDFS_DIR / candidate).resolve()
-    if not resolved.is_relative_to(base):
-        raise PdfPathError(f"PDF path {str(raw_path)!r} escapes data/pdfs/")
-    if resolved.suffix.lower() != ".pdf":
-        raise PdfPathError(f"PDF path {str(raw_path)!r} must end with .pdf")
-    if not resolved.is_file():
-        raise PdfPathError(f"PDF not found: {resolved}")
-    return resolved
+class _ForensicsPayload(StrictModel):
+    summary: str
+    findings: list[CausalFinding]
+    proposed_request: dict[str, Any]
 
 
 def _default_client() -> SubQSavantClient:
@@ -120,6 +124,18 @@ def repair_market_schedule(request: BacktestRequest) -> tuple[BacktestRequest, l
         }
     )
     return request.model_copy(update={"market": repaired_market}), notes
+
+
+def _deep_merge(base: Any, override: Any) -> Any:
+    if isinstance(base, dict) and isinstance(override, dict):
+        merged: dict[str, Any] = dict(base)
+        for key, value in override.items():
+            if key in merged:
+                merged[key] = _deep_merge(merged[key], value)
+            else:
+                merged[key] = value
+        return merged
+    return override
 
 
 def compile_strategy_from_prompt(
@@ -188,3 +204,78 @@ def extract_profile_from_pdf(
         raise SavantResponseError(
             f"SubQ Savant returned an invalid {profile_kind} profile: {exc}"
         ) from exc
+
+
+def preview_forensics_tokens(request: ForensicsRequest) -> TokenBreakdown:
+    result = run_backtest(request.backtest_request)
+    _, _, breakdown = pack_full_context(
+        request.backtest_request,
+        result,
+        pdf_paths=request.pdf_paths,
+        extra_ohlcv_datasets=request.extra_ohlcv_datasets,
+        max_input_tokens=request.max_input_tokens,
+    )
+    return breakdown
+
+
+def run_full_context_forensics(
+    request: ForensicsRequest,
+    *,
+    client: SubQSavantClient | None = None,
+) -> ForensicsResponse:
+    original_result = run_backtest(request.backtest_request)
+    packed_prompt, pdfs_to_attach, breakdown = pack_full_context(
+        request.backtest_request,
+        original_result,
+        pdf_paths=request.pdf_paths,
+        extra_ohlcv_datasets=request.extra_ohlcv_datasets,
+        max_input_tokens=request.max_input_tokens,
+    )
+    active_client = client if client is not None else _default_client()
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": FORENSICS_SYSTEM_PROMPT},
+        {"role": "user", "content": build_user_content(packed_prompt, pdfs_to_attach)},
+    ]
+    payload = active_client.complete_json(messages, reasoning_effort=request.reasoning_effort)
+    try:
+        parsed = _ForensicsPayload.model_validate(payload)
+    except ValidationError as exc:
+        raise SavantResponseError(
+            f"SubQ Savant returned an invalid forensics payload: {exc}"
+        ) from exc
+    merged: dict[str, Any] = _deep_merge(
+        request.backtest_request.model_dump(mode="json"),
+        parsed.proposed_request,
+    )
+    try:
+        proposed = BacktestRequest.model_validate(merged)
+    except ValidationError as exc:
+        raise SavantResponseError(
+            f"SubQ Savant proposed an invalid BacktestRequest: {exc}"
+        ) from exc
+    repaired, repair_notes = repair_market_schedule(proposed)
+    preflight = validate_request(repaired)
+    if not preflight.valid:
+        raise SavantResponseError(
+            f"SubQ Savant proposed a request that is still invalid after repair: {preflight.errors}"
+        )
+    proposed_result = run_backtest(repaired)
+    comparison = ABComparison(
+        original_result=original_result,
+        proposed_result=proposed_result,
+        profit_in_bank_delta=(
+            proposed_result.waterfall.profit_in_bank - original_result.waterfall.profit_in_bank
+        ),
+        rejection_count_delta=len(proposed_result.rejections) - len(original_result.rejections),
+        max_drawdown_delta=(
+            proposed_result.waterfall.max_drawdown_pct - original_result.waterfall.max_drawdown_pct
+        ),
+    )
+    return ForensicsResponse(
+        token_breakdown=breakdown,
+        summary=parsed.summary,
+        findings=parsed.findings,
+        proposed_request=repaired,
+        repair_notes=repair_notes,
+        ab_comparison=comparison,
+    )
