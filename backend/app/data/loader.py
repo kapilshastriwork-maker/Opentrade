@@ -202,7 +202,7 @@ def _frame_to_bars(
     previous_date: date | None = None
     for index, row in normalized.iterrows():
         timestamp = pd.Timestamp(str(index))
-        if pd.isna(timestamp):
+        if timestamp is pd.NaT:
             raise DatasetError("yfinance row has an invalid (NaT) date index")
         bar_date = cast(date, timestamp.date())
         raw_values = {column: row[column] for column in EXPECTED_HEADER[1:]}

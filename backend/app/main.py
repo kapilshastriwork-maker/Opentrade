@@ -4,7 +4,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.data.loader import DatasetError
 from app.data.profiles import ProfileError, profiles_overview
 from app.engine.simulator import run_backtest
-from app.schemas import BacktestRequest, BacktestResult, PreflightResult, ProfilesResponse
+from app.savant.client import SavantAPIError, SavantConfigError, SavantResponseError
+from app.savant.workflows import (
+    CompileRequest,
+    CompileResponse,
+    ExtractProfileRequest,
+    PdfPathError,
+    compile_strategy_from_prompt,
+    extract_profile_from_pdf,
+)
+from app.schemas import (
+    BacktestRequest,
+    BacktestResult,
+    BrokerProfile,
+    PreflightResult,
+    ProfilesResponse,
+    TaxProfile,
+)
 from app.validator import validate_request
 
 app = FastAPI(title="Opentrade API", version="0.1.0")
@@ -45,3 +61,27 @@ def backtest(request: BacktestRequest) -> BacktestResult:
         return run_backtest(request)
     except (ProfileError, DatasetError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/savant/compile")
+def savant_compile(request: CompileRequest) -> CompileResponse:
+    try:
+        return compile_strategy_from_prompt(request.prompt, request.pdf_paths)
+    except PdfPathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SavantConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (SavantAPIError, SavantResponseError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/savant/extract-profile")
+def savant_extract_profile(request: ExtractProfileRequest) -> BrokerProfile | TaxProfile:
+    try:
+        return extract_profile_from_pdf(request.pdf_path, request.profile_kind)
+    except PdfPathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SavantConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (SavantAPIError, SavantResponseError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
